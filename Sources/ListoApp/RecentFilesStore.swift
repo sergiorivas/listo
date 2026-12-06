@@ -11,11 +11,16 @@ final class RecentFilesStore: ObservableObject {
     var lastOpenedURL: URL? { recentURLs.first }
 
     private let maxCount = 10
-    private let key = "listo.settings.recentFiles"
+    private static let key = "listo.settings.recentFiles"
 
     private init() {
-        let paths = UserDefaults.standard.stringArray(forKey: key) ?? []
-        recentURLs = paths
+        recentURLs = Self.storedURLs()
+    }
+
+    /// The list as last saved. The menu bar helper reads it each time it
+    /// needs it, since the main app is the one that changes it.
+    static func storedURLs() -> [URL] {
+        (UserDefaults.listo.stringArray(forKey: key) ?? [])
             .map { URL(fileURLWithPath: $0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
@@ -50,6 +55,6 @@ final class RecentFilesStore: ObservableObject {
     }
 
     private func persist() {
-        UserDefaults.standard.set(recentURLs.map(\.path), forKey: key)
+        UserDefaults.listo.set(recentURLs.map(\.path), forKey: Self.key)
     }
 }

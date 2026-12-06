@@ -28,7 +28,7 @@ final class KanbanLayoutStore: ObservableObject {
     }
 
     private init() {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.listo
         widths = (defaults.dictionary(forKey: Keys.widths) as? [String: Double]) ?? [:]
         collapsed = Set(defaults.stringArray(forKey: Keys.collapsed) ?? [])
     }
@@ -40,7 +40,7 @@ final class KanbanLayoutStore: ObservableObject {
     func setWidth(_ width: CGFloat, documentKey: String, sectionTitle: String) {
         let clamped = min(max(width, Self.minColumnWidth), Self.maxColumnWidth)
         widths[key(documentKey, sectionTitle)] = Double(clamped)
-        UserDefaults.standard.set(widths, forKey: Keys.widths)
+        UserDefaults.listo.set(widths, forKey: Keys.widths)
     }
 
     func isCollapsed(documentKey: String, sectionTitle: String) -> Bool {
@@ -54,7 +54,7 @@ final class KanbanLayoutStore: ObservableObject {
         } else {
             collapsed.remove(k)
         }
-        UserDefaults.standard.set(Array(collapsed), forKey: Keys.collapsed)
+        UserDefaults.listo.set(Array(collapsed), forKey: Keys.collapsed)
     }
 
     private func key(_ documentKey: String, _ sectionTitle: String) -> String {

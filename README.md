@@ -87,11 +87,15 @@ screen, and everything you type in Free Mode is kept verbatim.
   a history log. Return on a task line starts a new `- [ ] `.
 - **Quick add** (⌃⌥⌘T, from any app): a menu bar panel showing the first
   column's top three tasks, with a field to add one.
+- **Menu bar icon**: click it to open Listo; right-click for quick add. With
+  Settings ▸ General ▸ **Menu bar icon at login**, the icon and the quick-add
+  shortcut work even when Listo is closed (tasks go to your last list).
 - **Search and filter** (⌘F, plus the toolbar filter menu): text, state,
   minimum priority, due date and tag. Filtering only hides rows; it never
   touches the file.
 - **Drag and drop**: drop on the top or bottom edge of a task to reorder,
-  on its middle to nest it as a subtask, or on a column to move it there.
+  on its middle to nest it as a subtask, or on a column to move it there. In
+  Kanban, drag a column's header to reorder the columns.
 - **External changes**: if another app edits the file while it's open,
   Listo reloads when you come back to the window. If you also have unsaved
   changes, it asks first.
@@ -131,7 +135,8 @@ the group after the tasks' longest common prefix.
 ### Settings
 
 - **General**: language (English / Spanish / system), completion and delete
-  sounds, outdent behaviour, and the Done column move (delay and names).
+  sounds, outdent behaviour, the menu bar login item, and the Done column
+  move (delay and names).
 - **Appearance**: theme, base font size (all other sizes are relative to
   it), long Kanban titles (truncate / wrap), first/last column tint.
 - **Shortcuts**: the global quick-add shortcut, plus a reference list of the
@@ -227,6 +232,7 @@ Sources/ListoApp/         SwiftUI macOS app
   NoteEditor.swift        Note popover
   Motion.swift            Shared animations (all respect Reduce Motion)
   QuickAdd.swift          Menu bar icon + global quick-add panel
+  MenuBarHelper.swift     Menu bar login item: helper process + its Settings toggle
   HotKeyShortcut.swift    Carbon hot key + shortcut recorder
   SettingsView.swift      Tabbed Settings (General / Appearance / Shortcuts / Assistant)
   LogPanelView.swift      Interpreted history + export (.jsonl or text)

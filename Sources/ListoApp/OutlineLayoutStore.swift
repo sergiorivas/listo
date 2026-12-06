@@ -20,7 +20,7 @@ final class OutlineLayoutStore: ObservableObject {
     private static let defaultsKey = "listo.outline.collapsedSections"
 
     private init() {
-        collapsed = Set(UserDefaults.standard.stringArray(forKey: Self.defaultsKey) ?? [])
+        collapsed = Set(UserDefaults.listo.stringArray(forKey: Self.defaultsKey) ?? [])
     }
 
     func isCollapsed(documentKey: String, sectionID: UUID) -> Bool {
@@ -34,7 +34,7 @@ final class OutlineLayoutStore: ObservableObject {
         } else {
             collapsed.remove(k)
         }
-        UserDefaults.standard.set(Array(collapsed), forKey: Self.defaultsKey)
+        UserDefaults.listo.set(Array(collapsed), forKey: Self.defaultsKey)
     }
 
     private func key(_ documentKey: String, _ sectionID: UUID) -> String {

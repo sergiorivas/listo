@@ -63,6 +63,7 @@ private extension View {
 
 private struct GeneralSettingsTab: View {
     @ObservedObject private var settings = AppSettings.shared
+    @ObservedObject private var menuBar = MenuBarLoginItem.shared
 
     var body: some View {
         Form {
@@ -91,6 +92,47 @@ private struct GeneralSettingsTab: View {
                 )
             } header: {
                 Label(L("settings.section.behavior", "Comportamiento"), systemImage: "checkmark.circle")
+            }
+
+            Section {
+                Toggle(
+                    L("settings.menuBarHelper", "Ícono en la barra de menús al iniciar sesión"),
+                    isOn: Binding(get: { menuBar.isOn }, set: { menuBar.setEnabled($0) })
+                )
+
+                if menuBar.needsApproval {
+                    HStack {
+                        Label(
+                            L("settings.menuBarHelper.approval", "macOS necesita tu permiso en Ítems de inicio."),
+                            systemImage: "exclamationmark.triangle.fill"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(Color.orange)
+                        Spacer()
+                        Button(L("settings.menuBarHelper.openSettings", "Abrir Ajustes del Sistema")) {
+                            menuBar.openSystemSettings()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+                if let error = menuBar.errorMessage {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(Color.orange)
+                        .textSelection(.enabled)
+                }
+
+                SettingsHint(text: L(
+                    "settings.menuBarHelper.hint",
+                    "Mantiene el ícono y el atajo global activos aunque Listo esté cerrado. Se agrega a los ítems de inicio de macOS."
+                ))
+            } header: {
+                Label(L("settings.section.quickAdd", "Barra de menús"), systemImage: "menubar.rectangle")
+            }
+            // The user can also flip it in System Settings.
+            .onAppear { menuBar.refresh() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                menuBar.refresh()
             }
 
             Section {

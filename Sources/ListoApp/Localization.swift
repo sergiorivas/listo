@@ -149,31 +149,31 @@ final class AppSettings: ObservableObject {
 
     @Published var language: AppLanguage {
         didSet {
-            UserDefaults.standard.set(language.rawValue, forKey: Keys.language)
+            UserDefaults.listo.set(language.rawValue, forKey: Keys.language)
             reloadToken &+= 1
         }
     }
     @Published var theme: AppTheme {
         didSet {
-            UserDefaults.standard.set(theme.rawValue, forKey: Keys.theme)
+            UserDefaults.listo.set(theme.rawValue, forKey: Keys.theme)
             reloadToken &+= 1
         }
     }
     @Published var baseFontSize: Double {
         didSet {
-            UserDefaults.standard.set(baseFontSize, forKey: Keys.fontSize)
+            UserDefaults.listo.set(baseFontSize, forKey: Keys.fontSize)
             reloadToken &+= 1
         }
     }
     @Published var kanbanTitleOverflow: KanbanTitleOverflow {
         didSet {
-            UserDefaults.standard.set(kanbanTitleOverflow.rawValue, forKey: Keys.kanbanTitleOverflow)
+            UserDefaults.listo.set(kanbanTitleOverflow.rawValue, forKey: Keys.kanbanTitleOverflow)
             reloadToken &+= 1
         }
     }
     @Published var llmProvider: LLMProvider {
         didSet {
-            UserDefaults.standard.set(llmProvider.rawValue, forKey: Keys.llmProvider)
+            UserDefaults.listo.set(llmProvider.rawValue, forKey: Keys.llmProvider)
             reloadToken &+= 1
         }
     }
@@ -182,7 +182,7 @@ final class AppSettings: ObservableObject {
     /// entirely: the task is left wherever it was checked.
     @Published var doneMoveDelaySeconds: Double {
         didSet {
-            UserDefaults.standard.set(doneMoveDelaySeconds, forKey: Keys.doneMoveDelaySeconds)
+            UserDefaults.listo.set(doneMoveDelaySeconds, forKey: Keys.doneMoveDelaySeconds)
             reloadToken &+= 1
         }
     }
@@ -192,7 +192,7 @@ final class AppSettings: ObservableObject {
     /// both and a column called "Hecho" used to be ignored.
     @Published var doneSectionNames: String {
         didSet {
-            UserDefaults.standard.set(doneSectionNames, forKey: Keys.doneSectionNames)
+            UserDefaults.listo.set(doneSectionNames, forKey: Keys.doneSectionNames)
             reloadToken &+= 1
         }
     }
@@ -214,7 +214,7 @@ final class AppSettings: ObservableObject {
     /// start playing unasked.
     @Published var completionSoundEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(completionSoundEnabled, forKey: Keys.completionSoundEnabled)
+            UserDefaults.listo.set(completionSoundEnabled, forKey: Keys.completionSoundEnabled)
             reloadToken &+= 1
         }
     }
@@ -223,7 +223,7 @@ final class AppSettings: ObservableObject {
     /// completion sound, since it was asked for explicitly.
     @Published var deleteSoundEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(deleteSoundEnabled, forKey: Keys.deleteSoundEnabled)
+            UserDefaults.listo.set(deleteSoundEnabled, forKey: Keys.deleteSoundEnabled)
             reloadToken &+= 1
         }
     }
@@ -233,7 +233,7 @@ final class AppSettings: ObservableObject {
     /// default: it changes which task the later siblings belong to.
     @Published var outdentAbsorbsSiblings: Bool {
         didSet {
-            UserDefaults.standard.set(outdentAbsorbsSiblings, forKey: Keys.outdentAbsorbsSiblings)
+            UserDefaults.listo.set(outdentAbsorbsSiblings, forKey: Keys.outdentAbsorbsSiblings)
             reloadToken &+= 1
         }
     }
@@ -245,25 +245,25 @@ final class AppSettings: ObservableObject {
     /// sensible default for that meaning.
     @Published var firstSectionBackgroundEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(firstSectionBackgroundEnabled, forKey: Keys.firstSectionBackgroundEnabled)
+            UserDefaults.listo.set(firstSectionBackgroundEnabled, forKey: Keys.firstSectionBackgroundEnabled)
             reloadToken &+= 1
         }
     }
     @Published var firstSectionBackgroundColor: Color {
         didSet {
-            UserDefaults.standard.set(firstSectionBackgroundColor.hexString, forKey: Keys.firstSectionBackgroundColor)
+            UserDefaults.listo.set(firstSectionBackgroundColor.hexString, forKey: Keys.firstSectionBackgroundColor)
             reloadToken &+= 1
         }
     }
     @Published var lastSectionBackgroundEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(lastSectionBackgroundEnabled, forKey: Keys.lastSectionBackgroundEnabled)
+            UserDefaults.listo.set(lastSectionBackgroundEnabled, forKey: Keys.lastSectionBackgroundEnabled)
             reloadToken &+= 1
         }
     }
     @Published var lastSectionBackgroundColor: Color {
         didSet {
-            UserDefaults.standard.set(lastSectionBackgroundColor.hexString, forKey: Keys.lastSectionBackgroundColor)
+            UserDefaults.listo.set(lastSectionBackgroundColor.hexString, forKey: Keys.lastSectionBackgroundColor)
             reloadToken &+= 1
         }
     }
@@ -271,8 +271,8 @@ final class AppSettings: ObservableObject {
     /// `QuickAddController`. ⌃⌥⌘T by default.
     @Published var quickAddShortcut: HotKeyShortcut {
         didSet {
-            UserDefaults.standard.set(quickAddShortcut.keyCode, forKey: Keys.quickAddKeyCode)
-            UserDefaults.standard.set(quickAddShortcut.modifiers, forKey: Keys.quickAddModifiers)
+            UserDefaults.listo.set(quickAddShortcut.keyCode, forKey: Keys.quickAddKeyCode)
+            UserDefaults.listo.set(quickAddShortcut.modifiers, forKey: Keys.quickAddModifiers)
             reloadToken &+= 1
         }
     }
@@ -301,7 +301,7 @@ final class AppSettings: ObservableObject {
     }
 
     private init() {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.listo
         language = defaults.string(forKey: Keys.language).flatMap(AppLanguage.init(rawValue:)) ?? .system
         theme = defaults.string(forKey: Keys.theme).flatMap(AppTheme.init(rawValue:)) ?? .system
         let storedSize = defaults.double(forKey: Keys.fontSize)
@@ -322,12 +322,32 @@ final class AppSettings: ObservableObject {
         lastSectionBackgroundEnabled = defaults.object(forKey: Keys.lastSectionBackgroundEnabled) as? Bool ?? true
         lastSectionBackgroundColor = defaults.string(forKey: Keys.lastSectionBackgroundColor)
             .flatMap(Color.init(hex:)) ?? Self.defaultLastSectionBackground
-        if let keyCode = defaults.object(forKey: Keys.quickAddKeyCode) as? Int,
-           let modifiers = defaults.object(forKey: Keys.quickAddModifiers) as? Int,
-           HotKeyShortcut(keyCode: keyCode, modifiers: modifiers).isValid {
-            quickAddShortcut = HotKeyShortcut(keyCode: keyCode, modifiers: modifiers)
-        } else {
-            quickAddShortcut = .defaultQuickAdd
+        quickAddShortcut = Self.storedQuickAddShortcut()
+    }
+
+    private static func storedQuickAddShortcut() -> HotKeyShortcut {
+        let defaults = UserDefaults.listo
+        guard let keyCode = defaults.object(forKey: Keys.quickAddKeyCode) as? Int,
+              let modifiers = defaults.object(forKey: Keys.quickAddModifiers) as? Int
+        else { return .defaultQuickAdd }
+        let stored = HotKeyShortcut(keyCode: keyCode, modifiers: modifiers)
+        return stored.isValid ? stored : .defaultQuickAdd
+    }
+
+    /// The menu bar helper: picks up what the main app's Settings changed,
+    /// for the settings the panel uses.
+    func reloadFromDefaults() {
+        func update<T: Equatable>(_ path: ReferenceWritableKeyPath<AppSettings, T>, _ value: T) {
+            if self[keyPath: path] != value { self[keyPath: path] = value }
+        }
+        let fresh = AppSettings()
+        update(\.language, fresh.language)
+        update(\.theme, fresh.theme)
+        update(\.baseFontSize, fresh.baseFontSize)
+        update(\.quickAddShortcut, fresh.quickAddShortcut)
+        update(\.firstSectionBackgroundEnabled, fresh.firstSectionBackgroundEnabled)
+        if fresh.firstSectionBackgroundColor.hexString != firstSectionBackgroundColor.hexString {
+            firstSectionBackgroundColor = fresh.firstSectionBackgroundColor
         }
     }
 

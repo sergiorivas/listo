@@ -928,6 +928,9 @@ click elsewhere, or the shortcut again close it without adding.
   (`displayTasks`, priority first; done ones included, dimmed), plus "and N
   more". A snapshot taken when the panel opens — it closes on add, so it
   never needs to update live.
+- **The icon opens Listo** (`bringToFront`), at explicit request; the panel
+  is the shortcut's, or right-click ▸ Add task. The "one entry point" below
+  is about the panel's contents, and predates this.
 - **One entry point, not three.** An earlier version had ⌃⌥⌘T (field only),
   ⌃⌥⌘N (preview only) and the icon (both); collapsed at explicit request
   into one panel that always shows both.
@@ -966,3 +969,41 @@ line. Return on a line that is only an empty checkbox clears it instead
 (ends the list, the usual Markdown-editor convention). A caret inside the
 prefix, a selection, and non-task lines (headings, notes, plain bullets) get
 a plain newline. One native undo step. Not run in the live GUI.
+
+## Menu bar helper as a login item
+
+Settings ▸ General ▸ "Menu bar icon at login" registers
+`Listo.app/Contents/Library/LoginItems/ListoMenuBar.app`
+(`SMAppService.loginItem`), so the icon and quick-add key outlive the app.
+
+- **Same binary, other bundle id** (`AppRole.isHelper`; `Main` branches to
+  `MenuBarHelper.run()`), not a second target: the panel reuses the board's
+  views, settings and `DocumentController`, which would otherwise have to be
+  split into a library. Costs a second copy of the binary in the bundle.
+- **Only one process owns the icon and key.** The app yields both while the
+  helper runs and takes them back when it exits (KVO on
+  `NSRunningApplication.isTerminated`; workspace launch notifications don't
+  fire for `LSUIElement` apps). They talk by distributed notifications
+  (`HelperMessage`).
+- **Only one process writes the file.** With Listo running, the helper asks
+  it to show the panel. Otherwise the helper re-reads the most recent file,
+  adds the task and writes it itself (there is no NSDocument to save through).
+- **Preferences**: everything goes through `UserDefaults.listo`, which in the
+  helper is the main app's domain. Never `UserDefaults.standard`.
+- Ad-hoc signing changes every build, so an update can drop the
+  registration; `restoreIfNeeded` re-registers at launch if it was on.
+  Registration itself was not run live.
+
+## Dragging columns
+
+A column's header (or collapsed strip) drags to reorder columns
+(`ListoEditor.moveSection`, logged `reordered`, one undo step). Not from the
+title: that's a text field and takes the mouse.
+
+- **A `DragGesture`, not drag & drop**: cards, subgroups and columns are all
+  text drop targets, so a system drag of a column would land on them as a
+  task; a cancelled system drag also never reports back. Trade-off: the board
+  doesn't auto-scroll at its edges during the drag.
+- Blank lines between sections keep their position instead of moving with a
+  block. A move that would nest one column under another (mixed heading
+  levels) is refused. Not run in the live GUI.

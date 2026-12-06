@@ -51,8 +51,8 @@ final class GlobalHotKey {
     }
 }
 
-/// The menu bar icon and one system-wide key (⌃⌥⌘T by default, set in
-/// Settings) open the same panel on the first column of the frontmost open
+/// The menu bar icon (a click opens Listo; right-click for a menu) and one
+/// system-wide key (⌃⌥⌘T by default, set in Settings) that opens a panel on the first column of the frontmost open
 /// document, without bringing its window forward: its top 3 tasks plus a
 /// focused field to add one. Esc, a click elsewhere or the key again close it.
 ///
@@ -68,15 +68,74 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
     private var hotKey: GlobalHotKey?
     private var panel: QuickAddPanel?
     private var shortcutObserver: AnyCancellable?
+    private var settingsObserver: AnyCancellable?
+    private var helperExitObserver: NSKeyValueObservation?
+    /// Whether this process has the icon and the hot key. The main app hands
+    /// both to the login-item helper while that is running.
+    private var ownsMenuBar = false
+    /// Clicking the icon.
+    var onOpenApp: () -> Void = {}
     /// Set when the configured shortcut couldn't be registered (usually
     /// because another app already owns it); Settings shows a warning.
     @Published private(set) var hotKeyUnavailable = false
 
+    /// Main app: own the icon and the key unless the helper is running.
     func install() {
+        HelperMessage.started.observe { [weak self] _ in self?.yieldToHelperIfRunning() }
+        HelperMessage.toggleQuickAdd.observe { [weak self] payload in
+            let point = payload.map(NSPointFromString)
+            self?.toggle(anchor: point == .zero ? nil : point)
+        }
+        HelperMessage.hotKeyStatus.observe { [weak self] payload in
+            guard let self, !self.ownsMenuBar else { return }
+            self.hotKeyUnavailable = payload == "unavailable"
+        }
+        // Late enough for the change to have reached the defaults server.
+        settingsObserver = AppSettings.shared.$reloadToken
+            .dropFirst()
+            .debounce(for: .seconds(0.3), scheduler: DispatchQueue.main)
+            .sink { _ in HelperMessage.reloadSettings.post() }
+        yieldToHelperIfRunning()
+    }
+
+    /// Helper: always own both, and follow the main app's Settings.
+    func installInHelper() {
+        HelperMessage.reloadSettings.observe { [weak self] _ in
+            AppSettings.shared.reloadFromDefaults()
+            // Also when nothing changed: the main app may just have let go
+            // of the key, or finished recording.
+            self?.register(AppSettings.shared.quickAddShortcut)
+        }
+        HelperMessage.suspendHotKey.observe { [weak self] _ in self?.hotKey = nil }
+        takeMenuBar()
+        HelperMessage.started.post()
+    }
+
+    private func yieldToHelperIfRunning() {
+        guard let helper = AppRole.running(AppRole.helperID) else { return takeMenuBar() }
+        ownsMenuBar = false
+        shortcutObserver = nil
+        hotKey = nil
+        if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
+        statusItem = nil
+        // Switched off in Settings, killed or crashed: take the icon back.
+        helperExitObserver = helper.observe(\.isTerminated) { [weak self] app, _ in
+            guard app.isTerminated else { return }
+            DispatchQueue.main.async { self?.yieldToHelperIfRunning() }
+        }
+        HelperMessage.reloadSettings.post()
+    }
+
+    private func takeMenuBar() {
+        guard !ownsMenuBar else { return }
+        ownsMenuBar = true
+        helperExitObserver = nil
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "checklist", accessibilityDescription: "Listo")
+        item.button?.toolTip = L("menuBar.open", "Abrir Listo")
         item.button?.target = self
         item.button?.action = #selector(statusItemClicked)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         statusItem = item
 
         // `$quickAddShortcut` emits the current value at once, then each change.
@@ -86,20 +145,63 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
     }
 
     private func register(_ shortcut: HotKeyShortcut) {
+        guard ownsMenuBar else { return }
         hotKey = nil // unregister the old one before claiming the new one
         hotKey = GlobalHotKey(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers) { [weak self] in
-            self?.toggle()
+            self?.trigger()
         }
         hotKeyUnavailable = hotKey == nil
-        statusItem?.button?.toolTip = "\(L("quickAdd.tooltip", "Agregar tarea")) (\(shortcut.displayString))"
+        if AppRole.isHelper {
+            HelperMessage.hotKeyStatus.post(hotKey == nil ? "unavailable" : "ok")
+        }
     }
 
     /// While Settings records a new shortcut, so pressing the current one
     /// reaches the recorder instead of opening the panel.
-    func suspendHotKey() { hotKey = nil }
-    func resumeHotKey() { register(AppSettings.shared.quickAddShortcut) }
+    func suspendHotKey() {
+        hotKey = nil
+        HelperMessage.suspendHotKey.post()
+    }
 
-    @objc private func statusItemClicked() { toggle() }
+    func resumeHotKey() {
+        register(AppSettings.shared.quickAddShortcut)
+        HelperMessage.reloadSettings.post()
+    }
+
+    @objc private func statusItemClicked() {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            showMenu()
+        } else {
+            onOpenApp()
+        }
+    }
+
+    private func showMenu() {
+        guard let button = statusItem?.button else { return }
+        let menu = NSMenu()
+        let open = menu.addItem(withTitle: L("menuBar.open", "Abrir Listo"), action: #selector(openFromMenu), keyEquivalent: "")
+        let add = menu.addItem(
+            withTitle: "\(L("quickAdd.tooltip", "Agregar tarea")) (\(AppSettings.shared.quickAddShortcut.displayString))",
+            action: #selector(addFromMenu), keyEquivalent: "")
+        open.target = self
+        add.target = self
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 4), in: button)
+    }
+
+    @objc private func openFromMenu() { onOpenApp() }
+    @objc private func addFromMenu() { trigger() }
+
+    /// The shortcut. In the helper, a running Listo shows the panel itself:
+    /// it has the list open, and two processes must not both write the file.
+    private func trigger() {
+        if AppRole.isHelper, AppRole.running(AppRole.mainID) != nil {
+            close()
+            HelperMessage.toggleQuickAdd.post(NSStringFromPoint(statusAnchor ?? .zero))
+        } else {
+            toggle(anchor: statusAnchor)
+        }
+    }
 
     /// Bumped on every show/close so a fade-out that finishes after the
     /// panel was reopened doesn't order it out.
@@ -111,11 +213,11 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
 
     /// The key (or icon) again closes the panel; during its fade-out it
     /// reopens it instead.
-    func toggle() {
-        if let panel, panel.isVisible, !isClosing { close() } else { show() }
+    private func toggle(anchor: NSPoint?) {
+        if let panel, panel.isVisible, !isClosing { close() } else { show(anchor: anchor) }
     }
 
-    private func show() {
+    private func show(anchor: NSPoint?) {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         transitionGeneration += 1
@@ -123,7 +225,7 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
         // A fresh root view each time: empty field, focus claimed in
         // `onAppear`, target document looked up anew.
         let host = NSHostingView(rootView: QuickAddView(
-            target: Self.targetController(),
+            target: AppRole.isHelper ? MenuBarHelper.loadList() : Self.targetController(),
             onDone: { [weak self] in self?.close() }
         ))
         // The panel isn't one of the SwiftUI scenes `preferredColorScheme`
@@ -131,7 +233,7 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
         panel.appearance = AppSettings.shared.theme.nsAppearance
         panel.contentView = host
         panel.setContentSize(host.fittingSize)
-        position(panel)
+        position(panel, anchor: anchor)
         guard !Motion.reduceMotion else {
             panel.alphaValue = 1
             panel.makeKeyAndOrderFront(nil)
@@ -188,16 +290,23 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
         return panel
     }
 
-    /// Under the status item when it's on screen (it can be hidden by a
-    /// crowded menu bar or a notch), else top-centre of the main screen.
-    private func position(_ panel: NSPanel) {
+    /// The bottom centre of the status item, in screen coordinates; `nil`
+    /// when it isn't on screen (a crowded menu bar or a notch can hide it).
+    private var statusAnchor: NSPoint? {
+        guard let button = statusItem?.button, let window = button.window,
+              window.frame.width > 0, window.screen != nil else { return nil }
+        let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
+        return NSPoint(x: frame.midX, y: frame.minY)
+    }
+
+    /// Under the status item (this process's or the helper's) when it's on
+    /// screen, else top-centre of the main screen.
+    private func position(_ panel: NSPanel, anchor: NSPoint?) {
         let size = panel.frame.size
-        if let button = statusItem?.button, let window = button.window,
-           window.frame.width > 0, let screen = window.screen {
-            let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
-            var x = anchor.midX - size.width / 2
+        if let anchor, let screen = NSScreen.screens.first(where: { NSMouseInRect(anchor, $0.frame, false) }) {
+            var x = anchor.x - size.width / 2
             x = min(max(x, screen.visibleFrame.minX + 8), screen.visibleFrame.maxX - size.width - 8)
-            panel.setFrameOrigin(NSPoint(x: x, y: anchor.minY - size.height - 6))
+            panel.setFrameOrigin(NSPoint(x: x, y: anchor.y - size.height - 6))
         } else if let screen = NSScreen.main {
             let frame = screen.visibleFrame
             panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.maxY - size.height - 80))
@@ -293,8 +402,13 @@ private struct QuickAddView: View {
 
     private func add() {
         let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard problem == nil, !title.isEmpty, let target, let section = target.document.sections.first else { return }
-        target.addTask(text: title, toSectionID: section.id)
+        guard problem == nil, !title.isEmpty, let target else { return }
+        if AppRole.isHelper {
+            guard MenuBarHelper.add(title, to: target) else { return NSSound.beep() }
+        } else {
+            guard let section = target.document.sections.first else { return }
+            target.addTask(text: title, toSectionID: section.id)
+        }
         guard !Motion.reduceMotion else { return onDone() }
         withAnimation(Motion.quick) { added = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: onDone)

@@ -42,6 +42,18 @@ enum LocalizationTable {
         "task.moveToNextSection": ["es": "Mover a la sección siguiente", "en": "Move to next section"],
         "task.moveTo": ["es": "Mover a…", "en": "Move to…"],
         "task.new": ["es": "Nueva tarea", "en": "New task"],
+        "column.drag": ["es": "Arrastrá para mover la columna", "en": "Drag to move the column"],
+        "menuBar.open": ["es": "Abrir Listo", "en": "Open Listo"],
+        "settings.menuBarHelper": ["es": "Ícono en la barra de menús al iniciar sesión", "en": "Menu bar icon at login"],
+        "settings.menuBarHelper.hint": [
+            "es": "Mantiene el ícono y el atajo global activos aunque Listo esté cerrado. Se agrega a los ítems de inicio de macOS.",
+            "en": "Keeps the icon and the global shortcut working even when Listo is closed. Added to macOS Login Items.",
+        ],
+        "settings.menuBarHelper.approval": [
+            "es": "macOS necesita tu permiso en Ítems de inicio.",
+            "en": "macOS needs your approval in Login Items.",
+        ],
+        "settings.menuBarHelper.openSettings": ["es": "Abrir Ajustes del Sistema", "en": "Open System Settings"],
         "quickAdd.tooltip": ["es": "Agregar tarea", "en": "Add task"],
         "quickAdd.placeholder": ["es": "Nueva tarea", "en": "New task"],
         "quickAdd.noDocument": ["es": "No hay ninguna lista abierta", "en": "No list is open"],

@@ -63,7 +63,35 @@ if [ -d "$ROOT_DIR/Sources/ListoApp/Resources" ]; then
     cp -R "$ROOT_DIR/.build/release"/*.bundle "$APP_BUNDLE/Contents/Resources/" 2>/dev/null || true
 fi
 
+# The menu bar login item: the same binary under another bundle id, which is
+# how it knows to run as the helper (see Sources/ListoApp/MenuBarHelper.swift).
+HELPER_NAME="ListoMenuBar"
+HELPER_BUNDLE="$APP_BUNDLE/Contents/Library/LoginItems/$HELPER_NAME.app"
+mkdir -p "$HELPER_BUNDLE/Contents/MacOS" "$HELPER_BUNDLE/Contents/Resources"
+cp "$ROOT_DIR/.build/release/ListoApp" "$HELPER_BUNDLE/Contents/MacOS/$HELPER_NAME"
+[ -f "$APP_BUNDLE/Contents/Resources/AppIcon.icns" ] && cp "$APP_BUNDLE/Contents/Resources/AppIcon.icns" "$HELPER_BUNDLE/Contents/Resources/AppIcon.icns"
+cat > "$HELPER_BUNDLE/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key><string>$HELPER_NAME</string>
+    <key>CFBundleIdentifier</key><string>$BUNDLE_ID.menubar</string>
+    <key>CFBundleName</key><string>$HELPER_NAME</string>
+    <key>CFBundleDisplayName</key><string>Listo Menu Bar</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleVersion</key><string>$VERSION</string>
+    <key>CFBundleShortVersionString</key><string>$VERSION</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+PLIST
+
 echo "==> Ad-hoc codesigning"
+codesign --force --sign - "$HELPER_BUNDLE"
 codesign --force --deep --sign - "$APP_BUNDLE"
 
 echo "==> Done: $APP_BUNDLE"

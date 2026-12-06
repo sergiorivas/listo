@@ -357,8 +357,8 @@ private struct UndoRedoCommands: Commands {
 enum WelcomeState {
     private static let key = "listo.welcome.hasSeen"
     static var hasSeen: Bool {
-        get { UserDefaults.standard.bool(forKey: key) }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
+        get { UserDefaults.listo.bool(forKey: key) }
+        set { UserDefaults.listo.set(newValue, forKey: key) }
     }
 }
 
@@ -400,15 +400,36 @@ final class ListoAppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { DispatchQueue.main.async { [weak self] in self?.ensureDocumentOpen() } }
+        if !flag { DispatchQueue.main.async { [weak self] in self?.bringToFront() } }
         return false
+    }
+
+    /// The menu bar icon: Listo in front with a list focused, un-minimizing
+    /// or asking for one if needed.
+    func bringToFront() {
+        NSApp.unhide(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        // A start prompt or open panel already up just comes forward.
+        guard NSApp.modalWindow == nil else { return }
+        let windows = NSApp.orderedWindows.filter { $0.windowController?.document != nil }
+        if let window = windows.first(where: { $0.isVisible && !$0.isMiniaturized }) {
+            window.makeKeyAndOrderFront(nil)
+        } else if let window = NSDocumentController.shared.documents
+            .flatMap(\.windowControllers).compactMap(\.window).first {
+            window.deminiaturize(nil)
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            ensureDocumentOpen()
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NotificationCenter.default.addObserver(
             self, selector: #selector(windowWillClose(_:)),
             name: NSWindow.willCloseNotification, object: nil)
+        QuickAddController.shared.onOpenApp = { [weak self] in self?.bringToFront() }
         QuickAddController.shared.install()
+        MenuBarLoginItem.shared.restoreIfNeeded()
         // A beat of delay so a file double-clicked in Finder (delivered just
         // after launch) wins over the "last file" logic.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
@@ -556,7 +577,19 @@ final class ListoAppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// One binary, two roles: the app, and (from the helper bundle inside it)
+/// the menu bar helper, see `MenuBarHelper.swift`.
 @main
+enum Main {
+    @MainActor static func main() {
+        if AppRole.isHelper {
+            MenuBarHelper.run()
+        } else {
+            ListoApp.main()
+        }
+    }
+}
+
 struct ListoApp: App {
     @NSApplicationDelegateAdaptor(ListoAppDelegate.self) private var appDelegate
     @ObservedObject private var settings = AppSettings.shared
