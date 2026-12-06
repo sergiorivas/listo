@@ -69,7 +69,7 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
     private var panel: QuickAddPanel?
     private var shortcutObserver: AnyCancellable?
     private var settingsObserver: AnyCancellable?
-    private var helperExitObserver: NSKeyValueObservation?
+    private var helperExitObserver: DispatchSourceProcess?
     /// Whether this process has the icon and the hot key. The main app hands
     /// both to the login-item helper while that is running.
     private var ownsMenuBar = false
@@ -119,16 +119,21 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
         if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
         statusItem = nil
         // Switched off in Settings, killed or crashed: take the icon back.
-        helperExitObserver = helper.observe(\.isTerminated) { [weak self] app, _ in
-            guard app.isTerminated else { return }
-            DispatchQueue.main.async { self?.yieldToHelperIfRunning() }
-        }
+        // Not KVO on `isTerminated`: nothing else retains that
+        // NSRunningApplication, and freeing it while observed crashes.
+        helperExitObserver?.cancel()
+        let observer = DispatchSource.makeProcessSource(
+            identifier: helper.processIdentifier, eventMask: .exit, queue: .main)
+        observer.setEventHandler { [weak self] in self?.takeMenuBar() }
+        observer.resume()
+        helperExitObserver = observer
         HelperMessage.reloadSettings.post()
     }
 
     private func takeMenuBar() {
         guard !ownsMenuBar else { return }
         ownsMenuBar = true
+        helperExitObserver?.cancel()
         helperExitObserver = nil
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "checklist", accessibilityDescription: "Listo")

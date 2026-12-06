@@ -981,9 +981,11 @@ Settings ▸ General ▸ "Menu bar icon at login" registers
   views, settings and `DocumentController`, which would otherwise have to be
   split into a library. Costs a second copy of the binary in the bundle.
 - **Only one process owns the icon and key.** The app yields both while the
-  helper runs and takes them back when it exits (KVO on
-  `NSRunningApplication.isTerminated`; workspace launch notifications don't
-  fire for `LSUIElement` apps). They talk by distributed notifications
+  helper runs and takes them back when it exits (a `DispatchSource` on its
+  pid; workspace launch notifications don't fire for `LSUIElement` apps). The
+  first version used KVO on `NSRunningApplication.isTerminated` without
+  retaining the object, which crashed Listo at every launch with the helper
+  running. They talk by distributed notifications
   (`HelperMessage`).
 - **Only one process writes the file.** With Listo running, the helper asks
   it to show the panel. Otherwise the helper re-reads the most recent file,
