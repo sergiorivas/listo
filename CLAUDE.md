@@ -928,9 +928,10 @@ click elsewhere, or the shortcut again close it without adding.
   (`displayTasks`, priority first; done ones included, dimmed), plus "and N
   more". A snapshot taken when the panel opens — it closes on add, so it
   never needs to update live.
-- **The icon opens Listo** (`bringToFront`), at explicit request; the panel
-  is the shortcut's, or right-click ▸ Add task. The "one entry point" below
-  is about the panel's contents, and predates this.
+- **The icon shows the panel; the panel opens Listo.** Clicking the preview
+  or "Open Listo" calls `bringToFront`; right-click has both too. The icon
+  briefly opened Listo directly, but that lost the preview of the top tasks,
+  which the user wanted back.
 - **One entry point, not three.** An earlier version had ⌃⌥⌘T (field only),
   ⌃⌥⌘N (preview only) and the icon (both); collapsed at explicit request
   into one panel that always shows both.
@@ -994,7 +995,7 @@ Settings ▸ General ▸ "Menu bar icon at login" registers
   helper is the main app's domain. Never `UserDefaults.standard`.
 - Ad-hoc signing changes every build, so an update can drop the
   registration; `restoreIfNeeded` re-registers at launch if it was on.
-  Registration itself was not run live.
+  Turning it on offers to open System Settings ▸ Login Items.
 
 ## Dragging columns
 

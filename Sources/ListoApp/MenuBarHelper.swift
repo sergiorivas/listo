@@ -182,6 +182,23 @@ final class MenuBarLoginItem: ObservableObject {
         // A failed registration isn't retried at every launch.
         UserDefaults.listo.set(enabled && isOn, forKey: Self.wantedKey)
         if needsApproval { errorMessage = nil }
+        // Deferred so the alert doesn't run inside the toggle's update.
+        if enabled, isOn { DispatchQueue.main.async { self.askToOpenSystemSettings() } }
+    }
+
+    /// After switching it on: macOS has the final say in System Settings, so
+    /// offer to go there.
+    private func askToOpenSystemSettings() {
+        let alert = NSAlert()
+        alert.messageText = needsApproval
+            ? L("settings.menuBarHelper.approval", "macOS necesita tu permiso en Ítems de inicio.")
+            : L("settings.menuBarHelper.added", "Listo se agregó a los ítems de inicio")
+        alert.informativeText = L(
+            "settings.menuBarHelper.ask",
+            "¿Abrir Ajustes del Sistema ▸ Ítems de inicio para comprobar que Listo esté activado?")
+        alert.addButton(withTitle: L("settings.menuBarHelper.openSettings", "Abrir Ajustes del Sistema"))
+        alert.addButton(withTitle: L("settings.menuBarHelper.notNow", "Ahora no"))
+        if alert.runModal() == .alertFirstButtonReturn { openSystemSettings() }
     }
 
     func openSystemSettings() { SMAppService.openSystemSettingsLoginItems() }

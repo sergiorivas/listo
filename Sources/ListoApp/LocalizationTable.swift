@@ -53,6 +53,14 @@ enum LocalizationTable {
             "es": "macOS necesita tu permiso en Ítems de inicio.",
             "en": "macOS needs your approval in Login Items.",
         ],
+        "settings.menuBarHelper.added": [
+            "es": "Listo se agregó a los ítems de inicio", "en": "Listo was added to your Login Items",
+        ],
+        "settings.menuBarHelper.ask": [
+            "es": "¿Abrir Ajustes del Sistema ▸ Ítems de inicio para comprobar que Listo esté activado?",
+            "en": "Open System Settings ▸ Login Items to make sure Listo is turned on?",
+        ],
+        "settings.menuBarHelper.notNow": ["es": "Ahora no", "en": "Not Now"],
         "settings.menuBarHelper.openSettings": ["es": "Abrir Ajustes del Sistema", "en": "Open System Settings"],
         "quickAdd.tooltip": ["es": "Agregar tarea", "en": "Add task"],
         "quickAdd.placeholder": ["es": "Nueva tarea", "en": "New task"],

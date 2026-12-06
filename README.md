@@ -87,7 +87,8 @@ screen, and everything you type in Free Mode is kept verbatim.
   a history log. Return on a task line starts a new `- [ ] `.
 - **Quick add** (⌃⌥⌘T, from any app): a menu bar panel showing the first
   column's top three tasks, with a field to add one.
-- **Menu bar icon**: click it to open Listo; right-click for quick add. With
+- **Menu bar icon**: click it for the same panel; click the tasks in it (or
+  **Open Listo**) to bring Listo to the front. With
   Settings ▸ General ▸ **Menu bar icon at login**, the icon and the quick-add
   shortcut work even when Listo is closed (tasks go to your last list).
 - **Search and filter** (⌘F, plus the toolbar filter menu): text, state,

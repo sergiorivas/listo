@@ -51,10 +51,10 @@ final class GlobalHotKey {
     }
 }
 
-/// The menu bar icon (a click opens Listo; right-click for a menu) and one
-/// system-wide key (⌃⌥⌘T by default, set in Settings) that opens a panel on the first column of the frontmost open
+/// The menu bar icon (right-click for a menu) and one system-wide key
+/// (⌃⌥⌘T by default, set in Settings) open the same panel on the first column of the frontmost open
 /// document, without bringing its window forward: its top 3 tasks plus a
-/// focused field to add one. Esc, a click elsewhere or the key again close it.
+/// focused field to add one. Clicking the tasks opens Listo. Esc, a click elsewhere or the key again close it.
 ///
 /// A non-activating `NSPanel` rather than an `NSPopover`: a popover can only
 /// take typing if the app is activated, which would raise every Listo
@@ -73,7 +73,7 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
     /// Whether this process has the icon and the hot key. The main app hands
     /// both to the login-item helper while that is running.
     private var ownsMenuBar = false
-    /// Clicking the icon.
+    /// Brings Listo to the front (the panel's tasks and button, the menu).
     var onOpenApp: () -> Void = {}
     /// Set when the configured shortcut couldn't be registered (usually
     /// because another app already owns it); Settings shows a warning.
@@ -137,7 +137,6 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
         helperExitObserver = nil
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "checklist", accessibilityDescription: "Listo")
-        item.button?.toolTip = L("menuBar.open", "Abrir Listo")
         item.button?.target = self
         item.button?.action = #selector(statusItemClicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -156,6 +155,7 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
             self?.trigger()
         }
         hotKeyUnavailable = hotKey == nil
+        statusItem?.button?.toolTip = "\(L("quickAdd.tooltip", "Agregar tarea")) (\(shortcut.displayString))"
         if AppRole.isHelper {
             HelperMessage.hotKeyStatus.post(hotKey == nil ? "unavailable" : "ok")
         }
@@ -178,7 +178,7 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
             showMenu()
         } else {
-            onOpenApp()
+            trigger()
         }
     }
 
@@ -197,7 +197,7 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
     @objc private func openFromMenu() { onOpenApp() }
     @objc private func addFromMenu() { trigger() }
 
-    /// The shortcut. In the helper, a running Listo shows the panel itself:
+    /// The icon or the shortcut. In the helper, a running Listo shows the panel itself:
     /// it has the list open, and two processes must not both write the file.
     private func trigger() {
         if AppRole.isHelper, AppRole.running(AppRole.mainID) != nil {
@@ -231,7 +231,11 @@ final class QuickAddController: NSObject, NSWindowDelegate, ObservableObject {
         // `onAppear`, target document looked up anew.
         let host = NSHostingView(rootView: QuickAddView(
             target: AppRole.isHelper ? MenuBarHelper.loadList() : Self.targetController(),
-            onDone: { [weak self] in self?.close() }
+            onDone: { [weak self] in self?.close() },
+            onOpenApp: { [weak self] in
+                self?.close()
+                self?.onOpenApp()
+            }
         ))
         // The panel isn't one of the SwiftUI scenes `preferredColorScheme`
         // reaches, so it takes Settings ▸ Theme directly (nil = follow macOS).
@@ -345,6 +349,7 @@ private final class QuickAddPanel: NSPanel {
 private struct QuickAddView: View {
     let target: DocumentController?
     let onDone: () -> Void
+    let onOpenApp: () -> Void
     @ObservedObject private var settings = AppSettings.shared
     @State private var text = ""
     @State private var added = false
@@ -379,7 +384,23 @@ private struct QuickAddView: View {
                     .lineLimit(1)
             } else if let target, let section = target.document.sections.first {
                 QuickAddPreview(controller: target, section: section, documentName: documentName)
+                    .overlay {
+                        Button(action: onOpenApp) { Color.clear.contentShape(Rectangle()) }
+                            .buttonStyle(.plain)
+                            .pointingHandCursor()
+                            .help(L("menuBar.open", "Abrir Listo"))
+                            .accessibilityLabel(L("menuBar.open", "Abrir Listo"))
+                    }
             }
+            Button(action: onOpenApp) {
+                Label(L("menuBar.open", "Abrir Listo"), systemImage: "arrow.up.forward.app")
+                    .font(settings.font(.caption))
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(12)
         .scaleEffect(appeared ? 1 : 0.97, anchor: .top)
@@ -423,7 +444,8 @@ private struct QuickAddView: View {
 /// The first few tasks of the target column, in the order the board shows
 /// them (priority first), drawn with the board's own pieces (checkbox,
 /// priority, due/tag badges, count badge, first-column tint) so it reads as
-/// a slice of the column. Display only: nothing in it is clickable.
+/// a slice of the column. Nothing in it is clickable on its own: the whole
+/// preview is a button that opens Listo.
 private struct QuickAddPreview: View {
     static let limit = 3
     @ObservedObject var controller: DocumentController
