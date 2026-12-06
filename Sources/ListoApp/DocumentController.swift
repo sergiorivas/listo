@@ -319,6 +319,15 @@ final class DocumentController: ObservableObject {
         focusSectionID = document.sections.last?.id
     }
 
+    /// Dragging a column: puts it at `index` among the columns. A move the
+    /// engine refuses (same place, or it would nest the column under another)
+    /// just snaps back.
+    func moveSection(sectionID: UUID, toIndex index: Int) {
+        perform(animation: Motion.snappy, silencing: { $0 == .invalidMove || $0 == .sectionNotFound }) {
+            try $0.moveSection(sectionID: sectionID, toIndex: index)
+        }
+    }
+
     func renameSection(sectionID: UUID, newTitle: String) {
         perform { try $0.renameSection(sectionID: sectionID, newTitle: newTitle) }
     }

@@ -47,6 +47,34 @@ final class UndoTests: XCTestCase {
         try XCTUnwrap(editor.undo(), file: file, line: line)
     }
 
+    func testMoveSectionCarriesItsContentAndUndoes() throws {
+        let editor = makeEditor()
+        let b = editor.document.sections[1].id
+        let event = try editor.moveSection(sectionID: b, toIndex: 0)
+        XCTAssertEqual(event.event, .reordered)
+        XCTAssertEqual(editor.currentText, "# b\n- [ ] Call mom\n\n# a\n- [ ] Buy milk !!\n  a note\n  - [ ] Whole\n  - [ ] Oat\n- [ ] Pay rent\n")
+        XCTAssertEqual(editor.document.sections[0].id, b)
+        try editor.undo()
+        XCTAssertEqual(editor.currentText, text)
+        try assertRoundTrip(editor) { try editor.moveSection(sectionID: b, toIndex: 0) }
+    }
+
+    func testMoveSectionTakesSubsectionsAlong() throws {
+        let editor = ListoEditor(fileURL: fileURL, initialText: "intro\n# a\n## s\n- [ ] x\n# b\n# c", autoPersist: false)
+        try editor.moveSection(sectionID: editor.document.sections[0].id, toIndex: 2)
+        XCTAssertEqual(editor.currentText, "intro\n# b\n# c\n# a\n## s\n- [ ] x")
+    }
+
+    func testMoveSectionRefusesToNestOneColumnInAnother() {
+        let mixed = "## a\n\n# b\n"
+        let editor = ListoEditor(fileURL: fileURL, initialText: mixed, autoPersist: false)
+        XCTAssertThrowsError(try editor.moveSection(sectionID: editor.document.sections[0].id, toIndex: 1)) {
+            XCTAssertEqual($0 as? ListoEditorError, .invalidMove)
+        }
+        XCTAssertEqual(editor.currentText, mixed)
+        XCTAssertFalse(editor.canUndo)
+    }
+
     func testUndoDeleteTaskRestoresNoteAndSubtasks() throws {
         let editor = makeEditor()
         try assertRoundTrip(editor) { try editor.deleteTask(taskID: self.task(editor, "Buy milk").id) }

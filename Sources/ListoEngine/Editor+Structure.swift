@@ -440,6 +440,62 @@ extension ListoEditor {
         return try record(event)
     }
 
+    /// Moves a top-level section (a Kanban column), with everything under
+    /// it, so it ends up at `index` among the top-level sections. The blank
+    /// lines between sections stay where they are rather than travelling
+    /// with a block, so moving the last one doesn't leave the file without
+    /// its final newline or two sections glued together.
+    @discardableResult
+    public func moveSection(sectionID: UUID, toIndex index: Int) throws -> LogEvent {
+        let sections = document.sections
+        guard let from = sections.firstIndex(where: { $0.id == sectionID }) else {
+            throw ListoEditorError.sectionNotFound
+        }
+        guard sections.indices.contains(index), index != from else { throw ListoEditorError.invalidMove }
+
+        let starts = sections.compactMap { $0.lineRange?.lowerBound }
+        guard starts.count == sections.count else { throw ListoEditorError.invalidMove }
+        var blocks: [[String]] = []
+        var gaps: [[String]] = []
+        for (i, start) in starts.enumerated() {
+            let end = i + 1 < starts.count ? starts[i + 1] : lines.count
+            let range = Array(lines[start..<end])
+            let contentEnd = (range.lastIndex { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? 0) + 1
+            blocks.append(Array(range[..<contentEnd]))
+            gaps.append(Array(range[contentEnd...]))
+        }
+        func reordered<T>(_ items: [T]) -> [T] {
+            var items = items
+            items.insert(items.remove(at: from), at: index)
+            return items
+        }
+        let newLines = Array(lines[..<starts[0]]) + zip(reordered(blocks), gaps).flatMap { $0 + $1 }
+
+        // With mixed heading levels at the top (`## A` before `# B`), a move
+        // can turn a column into a subsection of another. Refuse that.
+        func shape(_ section: ListoSection) -> String {
+            "\(section.level) \(section.title) \(section.tasks.count) [\(section.subsections.map(shape).joined(separator: ","))]"
+        }
+        let result = ListoParser.parse(newLines.joined(separator: "\n"))
+        guard result.sections.map(shape) == reordered(sections).map(shape) else {
+            throw ListoEditorError.invalidMove
+        }
+
+        lines = newLines
+        try commit()
+        lastActionTaskID = nil
+        let section = document.sections[index]
+        return try record(LogEvent(
+            file: fileURL.lastPathComponent,
+            event: .reordered,
+            taskID: section.shortID,
+            sectionPath: .path([section.title]),
+            text: section.title,
+            source: .app,
+            interpretedBy: .userAction
+        ))
+    }
+
     /// Deletes an entire section — its heading, its own tasks, and every
     /// nested subsection — in one go.
     @discardableResult

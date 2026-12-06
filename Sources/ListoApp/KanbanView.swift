@@ -7,6 +7,11 @@ struct KanbanView: View {
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var layout = KanbanLayoutStore.shared
     @Namespace private var selectionNamespace
+    /// The column being dragged by its header, and how far. A `GestureState`
+    /// so a cancelled drag can't leave a column stuck mid-air.
+    @GestureState(resetTransaction: Transaction(animation: Motion.snappy))
+    private var columnDrag: ColumnDrag? = nil
+    private static let boardSpace = "kanbanBoard"
 
     static let columnSpacing: CGFloat = 16
     static let horizontalPadding: CGFloat = 16
@@ -48,17 +53,29 @@ struct KanbanView: View {
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: Self.columnSpacing) {
                     ForEach(controller.document.sections, id: \.id) { section in
+                        let isDragged = columnDrag?.sectionID == section.id
+                        let shift = columnShift(for: section)
                         KanbanColumn(
                             controller: controller,
                             section: section,
-                            collapsedHeight: max(geometry.size.height - Self.horizontalPadding * 2, 0)
+                            collapsedHeight: max(geometry.size.height - Self.horizontalPadding * 2, 0),
+                            reorderGesture: reorderGesture(for: section)
                         )
+                            .shadow(color: .black.opacity(isDragged ? 0.3 : 0), radius: 10, y: 4)
+                            .offset(x: shift)
+                            // The columns making room glide; the dragged one
+                            // tracks the mouse.
+                            .animation(isDragged ? nil : Motion.snappy, value: shift)
+                            .zIndex(isDragged ? 1 : 0)
                             .id(section.id)
                             .transition(Motion.sectionTransition)
                     }
                     addColumnButton
                 }
                 .padding(Self.horizontalPadding)
+                // Drags are measured against the board, not the column,
+                // which moves under the pointer.
+                .coordinateSpace(name: Self.boardSpace)
                 // When the window is wider than the columns need (e.g.
                 // maximized), center them instead of leaving all the slack
                 // on the right; once content is wider than the visible
@@ -78,6 +95,47 @@ struct KanbanView: View {
         .onChange(of: controller.selectedTaskID) { _, id in
             expandColumnIfCollapsed(containing: id)
         }
+    }
+
+    private var columnWidths: [CGFloat] {
+        controller.document.sections.map { section in
+            layout.isCollapsed(documentKey: controller.documentKey, sectionTitle: section.title)
+                ? KanbanLayoutStore.collapsedColumnWidth
+                : layout.width(documentKey: controller.documentKey, sectionTitle: section.title)
+        }
+    }
+
+    private func dropIndex(sectionID: UUID, translation: CGFloat) -> (from: Int, to: Int)? {
+        guard let from = controller.document.sections.firstIndex(where: { $0.id == sectionID }) else { return nil }
+        return (from, ColumnReorder.targetIndex(
+            from: from, widths: columnWidths, spacing: Self.columnSpacing, translation: translation))
+    }
+
+    /// How far `section` is drawn from its resting place during a column drag.
+    private func columnShift(for section: ListoSection) -> CGFloat {
+        guard let drag = columnDrag else { return 0 }
+        if drag.sectionID == section.id { return drag.translation }
+        guard let index = controller.document.sections.firstIndex(where: { $0.id == section.id }),
+              let (from, to) = dropIndex(sectionID: drag.sectionID, translation: drag.translation)
+        else { return 0 }
+        let step = columnWidths[from] + Self.columnSpacing
+        if from < index, index <= to { return -step }
+        if to <= index, index < from { return step }
+        return 0
+    }
+
+    private func reorderGesture(for section: ListoSection) -> AnyGesture<DragGesture.Value> {
+        AnyGesture(
+            DragGesture(minimumDistance: 6, coordinateSpace: .named(Self.boardSpace))
+                .updating($columnDrag) { value, state, _ in
+                    state = ColumnDrag(sectionID: section.id, translation: value.translation.width)
+                }
+                .onEnded { value in
+                    guard let (from, to) = dropIndex(sectionID: section.id, translation: value.translation.width),
+                          from != to else { return }
+                    controller.moveSection(sectionID: section.id, toIndex: to)
+                }
+        )
     }
 
     /// The top-level section (column) whose card — or subgroup card, or a
@@ -122,6 +180,37 @@ extension KanbanView {
     }
 }
 
+private struct ColumnDrag: Equatable {
+    let sectionID: UUID
+    let translation: CGFloat
+}
+
+/// Where a dragged column would land.
+enum ColumnReorder {
+    /// The index the column ends up at: it passes a neighbour once its
+    /// leading edge (in the drag's direction) crosses that neighbour's middle.
+    static func targetIndex(from: Int, widths: [CGFloat], spacing: CGFloat, translation: CGFloat) -> Int {
+        var target = from
+        var distance: CGFloat = 0 // from the dragged edge to the near edge of the next neighbour
+        if translation > 0 {
+            for index in widths.indices where index > from {
+                distance += spacing
+                guard translation > distance + widths[index] / 2 else { break }
+                target = index
+                distance += widths[index]
+            }
+        } else {
+            for index in widths.indices.reversed() where index < from {
+                distance += spacing
+                guard -translation > distance + widths[index] / 2 else { break }
+                target = index
+                distance += widths[index]
+            }
+        }
+        return target
+    }
+}
+
 private struct KanbanColumn: View {
     @ObservedObject var controller: DocumentController
     @ObservedObject private var settings = AppSettings.shared
@@ -130,6 +219,8 @@ private struct KanbanColumn: View {
     /// Height of a collapsed column: the full height of the board, so every
     /// collapsed column is the same fixed strip whatever its title or count.
     let collapsedHeight: CGFloat
+    /// Dragging the header (or the collapsed strip) reorders the columns.
+    let reorderGesture: AnyGesture<DragGesture.Value>
     @State private var isHeaderHovering = false
     /// Width while a drag on the resize handle is in progress — laid over
     /// the persisted width so the column tracks the mouse smoothly; only
@@ -218,6 +309,17 @@ private struct KanbanColumn: View {
 
             Spacer(minLength: 0)
 
+            // The whole header drags except the title, which is a text
+            // field and takes the mouse for itself; the grip shows it can.
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(.tertiary)
+                .frame(width: 20, height: 24)
+                .contentShape(Rectangle())
+                .opacity(isHeaderHovering ? 1 : 0)
+                .animation(Motion.quick, value: isHeaderHovering)
+                .help(L("column.drag", "Arrastrá para mover la columna"))
+                .accessibilityHidden(true)
+
             SectionHeaderActions(
                 isVisible: isHeaderHovering,
                 onAdd: { controller.addTaskAndEdit(toSectionID: section.id) },
@@ -226,6 +328,7 @@ private struct KanbanColumn: View {
         }
         .contentShape(Rectangle())
         .onHover { isHeaderHovering = $0 }
+        .gesture(reorderGesture)
     }
 
     /// The collapsed column: a fixed-width, full-board-height strip with the
@@ -251,6 +354,8 @@ private struct KanbanColumn: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
+        .contentShape(Rectangle())
+        .gesture(reorderGesture)
         // The whole strip expands on click (see `body`), so it all shows the hand.
         .pointingHandCursor()
     }
